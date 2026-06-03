@@ -15,6 +15,7 @@
 // Authors: Mathias Fuhrer
 
 #include "motion_primitives_controllers/motion_primitives_base_controller.hpp"
+#include <array>
 #include <limits>
 #include <memory>
 #include <string>
@@ -49,7 +50,7 @@ MotionPrimitivesBaseController::command_interface_configuration() const
 {
   controller_interface::InterfaceConfiguration command_interfaces_config;
   command_interfaces_config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
-  command_interfaces_config.names.reserve(25);
+  command_interfaces_config.names.reserve(25 + ext_joint_names_.size());
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/motion_type");
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/q1");
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/q2");
@@ -75,6 +76,10 @@ MotionPrimitivesBaseController::command_interface_configuration() const
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/velocity");
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/acceleration");
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/move_time");
+  for (const auto & ext_joint : ext_joint_names_)
+  {
+    command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/" + ext_joint);
+  }
   return command_interfaces_config;
 }
 
@@ -113,6 +118,16 @@ controller_interface::return_type MotionPrimitivesBaseController::update(
   return controller_interface::return_type::ERROR;
 }
 
+void MotionPrimitivesBaseController::set_ext_joint_names(const std::vector<std::string> & names)
+{
+  ext_joint_names_ = names;
+}
+
+const std::vector<std::string> & MotionPrimitivesBaseController::get_ext_joint_names() const
+{
+  return ext_joint_names_;
+}
+
 // Reset Command-Interfaces to nan
 void MotionPrimitivesBaseController::reset_command_interfaces()
 {
@@ -138,63 +153,40 @@ bool MotionPrimitivesBaseController::set_command_interfaces()
   // Set the motion_type
   (void)command_interfaces_[0].set_value(static_cast<double>(current_moprim_.type));
 
-  // Process joint positions if available
-  if (!current_moprim_.joint_positions.empty())
+  // Process robot joint positions
+  for (size_t i = 0; i < 6; ++i)
   {
-    for (size_t i = 0; i < current_moprim_.joint_positions.size(); ++i)
-    {
-      (void)command_interfaces_[i + 1].set_value(current_moprim_.joint_positions[i]);  // q1 to q6
-    }
+    (void)command_interfaces_[i + 1].set_value(current_moprim_.robot_joints[i]);
   }
 
-  // Process Cartesian poses if available
-  if (!current_moprim_.poses.empty())
+  // Process external joint positions
+  for (size_t i = 0; i < ext_joint_names_.size(); ++i)
   {
-    const auto & goal_pose = current_moprim_.poses[0].pose;            // goal pose
-    (void)command_interfaces_[7].set_value(goal_pose.position.x);      // pos_x
-    (void)command_interfaces_[8].set_value(goal_pose.position.y);      // pos_y
-    (void)command_interfaces_[9].set_value(goal_pose.position.z);      // pos_z
-    (void)command_interfaces_[10].set_value(goal_pose.orientation.x);  // pos_qx
-    (void)command_interfaces_[11].set_value(goal_pose.orientation.y);  // pos_qy
-    (void)command_interfaces_[12].set_value(goal_pose.orientation.z);  // pos_qz
-    (void)command_interfaces_[13].set_value(goal_pose.orientation.w);  // pos_qw
-
-    // Process via poses if available (only for circular motion)
-    if (current_moprim_.type == MotionType::CIRCULAR_CARTESIAN && current_moprim_.poses.size() == 2)
-    {
-      const auto & via_pose = current_moprim_.poses[1].pose;            // via pose
-      (void)command_interfaces_[14].set_value(via_pose.position.x);     // pos_via_x
-      (void)command_interfaces_[15].set_value(via_pose.position.y);     // pos_via_y
-      (void)command_interfaces_[16].set_value(via_pose.position.z);     // pos_via_z
-      (void)command_interfaces_[17].set_value(via_pose.orientation.x);  // pos_via_qx
-      (void)command_interfaces_[18].set_value(via_pose.orientation.y);  // pos_via_qy
-      (void)command_interfaces_[19].set_value(via_pose.orientation.z);  // pos_via_qz
-      (void)command_interfaces_[20].set_value(via_pose.orientation.w);  // pos_via_qw
-    }
+    (void)command_interfaces_[25 + i].set_value(current_moprim_.ext_joints[i]);
   }
 
-  (void)command_interfaces_[21].set_value(current_moprim_.blend_radius);  // blend_radius
+  // Process Cartesian poses
+  (void)command_interfaces_[7].set_value(current_moprim_.pos_x);
+  (void)command_interfaces_[8].set_value(current_moprim_.pos_y);
+  (void)command_interfaces_[9].set_value(current_moprim_.pos_z);
+  (void)command_interfaces_[10].set_value(current_moprim_.pos_qx);
+  (void)command_interfaces_[11].set_value(current_moprim_.pos_qy);
+  (void)command_interfaces_[12].set_value(current_moprim_.pos_qz);
+  (void)command_interfaces_[13].set_value(current_moprim_.pos_qw);
 
-  // Read additional arguments
-  for (const auto & arg : current_moprim_.additional_arguments)
-  {
-    if (arg.name == "velocity")
-    {
-      (void)command_interfaces_[22].set_value(arg.value);
-    }
-    else if (arg.name == "acceleration")
-    {
-      (void)command_interfaces_[23].set_value(arg.value);
-    }
-    else if (arg.name == "move_time")
-    {
-      (void)command_interfaces_[24].set_value(arg.value);
-    }
-    else
-    {
-      RCLCPP_WARN(get_node()->get_logger(), "Unknown additional argument: %s", arg.name.c_str());
-    }
-  }
+  (void)command_interfaces_[14].set_value(current_moprim_.pos_via_x);
+  (void)command_interfaces_[15].set_value(current_moprim_.pos_via_y);
+  (void)command_interfaces_[16].set_value(current_moprim_.pos_via_z);
+  (void)command_interfaces_[17].set_value(current_moprim_.pos_via_qx);
+  (void)command_interfaces_[18].set_value(current_moprim_.pos_via_qy);
+  (void)command_interfaces_[19].set_value(current_moprim_.pos_via_qz);
+  (void)command_interfaces_[20].set_value(current_moprim_.pos_via_qw);
+
+  (void)command_interfaces_[21].set_value(current_moprim_.blend_radius);
+  (void)command_interfaces_[22].set_value(current_moprim_.velocity);
+  (void)command_interfaces_[23].set_value(current_moprim_.acceleration);
+  (void)command_interfaces_[24].set_value(current_moprim_.move_time);
+
   return true;
 }
 

@@ -5,3 +5,9 @@ motion_primitives_forward_controller:
     description: "All interfaces use the naming scheme `tf_prefix_ + motion_primitive/<interface name>`",
     read_only: true,
   }
+  ext_joints: {
+    type: string_array,
+    default_value: [],
+    description: "List of external axis names",
+    read_only: true,
+  }

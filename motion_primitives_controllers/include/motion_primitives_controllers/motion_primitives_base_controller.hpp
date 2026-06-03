@@ -17,6 +17,8 @@
 #ifndef MOTION_PRIMITIVES_CONTROLLERS__MOTION_PRIMITIVES_BASE_CONTROLLER_HPP_
 #define MOTION_PRIMITIVES_CONTROLLERS__MOTION_PRIMITIVES_BASE_CONTROLLER_HPP_
 
+#include <array>
+#include <limits>
 #include <chrono>
 #include <memory>
 #include <string>
@@ -62,6 +64,46 @@ enum class ReadyForNewPrimitive : uint8_t
   READY = 1
 };
 
+struct MotionCommand
+{
+  uint8_t type = 0;
+  std::array<double, 6> robot_joints = {{
+    std::numeric_limits<double>::quiet_NaN(),
+    std::numeric_limits<double>::quiet_NaN(),
+    std::numeric_limits<double>::quiet_NaN(),
+    std::numeric_limits<double>::quiet_NaN(),
+    std::numeric_limits<double>::quiet_NaN(),
+    std::numeric_limits<double>::quiet_NaN()
+  }};
+
+  std::array<double, 256> ext_joints = [] {
+    std::array<double, 256> arr;
+    arr.fill(std::numeric_limits<double>::quiet_NaN());
+    return arr;
+  }();
+
+  double pos_x = std::numeric_limits<double>::quiet_NaN();
+  double pos_y = std::numeric_limits<double>::quiet_NaN();
+  double pos_z = std::numeric_limits<double>::quiet_NaN();
+  double pos_qx = std::numeric_limits<double>::quiet_NaN();
+  double pos_qy = std::numeric_limits<double>::quiet_NaN();
+  double pos_qz = std::numeric_limits<double>::quiet_NaN();
+  double pos_qw = std::numeric_limits<double>::quiet_NaN();
+
+  double pos_via_x = std::numeric_limits<double>::quiet_NaN();
+  double pos_via_y = std::numeric_limits<double>::quiet_NaN();
+  double pos_via_z = std::numeric_limits<double>::quiet_NaN();
+  double pos_via_qx = std::numeric_limits<double>::quiet_NaN();
+  double pos_via_qy = std::numeric_limits<double>::quiet_NaN();
+  double pos_via_qz = std::numeric_limits<double>::quiet_NaN();
+  double pos_via_qw = std::numeric_limits<double>::quiet_NaN();
+
+  double blend_radius = std::numeric_limits<double>::quiet_NaN();
+  double velocity = std::numeric_limits<double>::quiet_NaN();
+  double acceleration = std::numeric_limits<double>::quiet_NaN();
+  double move_time = std::numeric_limits<double>::quiet_NaN();
+};
+
 class MotionPrimitivesBaseController : public controller_interface::ControllerInterface
 {
 public:
@@ -85,11 +127,15 @@ public:
   controller_interface::return_type update(
     const rclcpp::Time & time, const rclcpp::Duration & period) override;
 
+  void set_ext_joint_names(const std::vector<std::string> & names);
+  const std::vector<std::string> & get_ext_joint_names() const;
+
 protected:
   std::string tf_prefix_;
+  std::vector<std::string> ext_joint_names_;
 
   using MotionPrimitive = control_msgs::msg::MotionPrimitive;
-  realtime_tools::LockFreeSPSCQueue<MotionPrimitive, 1024> moprim_queue_;
+  realtime_tools::LockFreeSPSCQueue<MotionCommand, 1024> moprim_queue_;
 
   std::atomic<bool> has_active_goal_ = false;
   rclcpp::TimerBase::SharedPtr goal_handle_timer_;
@@ -106,7 +152,7 @@ protected:
   bool was_executing_ = false;
   ExecutionState execution_status_;
   ReadyForNewPrimitive ready_for_new_primitive_;
-  MotionPrimitive current_moprim_;
+  MotionCommand current_moprim_;
 };
 
 }  // namespace motion_primitives_controllers

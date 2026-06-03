@@ -26,6 +26,8 @@ controller_interface::CallbackReturn MotionPrimitivesForwardController::on_init(
   {
     param_listener_ =
       std::make_shared<motion_primitives_forward_controller::ParamListener>(get_node());
+    auto params = param_listener_->get_params();
+    set_ext_joint_names(params.ext_joints);
   }
   catch (const std::exception & e)
   {
@@ -287,6 +289,18 @@ rclcpp_action::GoalResponse MotionPrimitivesForwardController::goal_received_cal
   {
     const auto & primitive = primitives[i];
 
+    // Validate joint positions size
+    size_t ext_size = get_ext_joint_names().size();
+    size_t expected_size = (primitive.type == MotionType::LINEAR_JOINT) ? 6 + ext_size : ext_size;
+    if (primitive.joint_positions.size() > expected_size)
+    {
+      RCLCPP_ERROR(
+        get_node()->get_logger(),
+        "Primitive %zu invalid: joint_positions size (%zu) exceeds expected size (%zu).", i,
+        primitive.joint_positions.size(), expected_size);
+      return rclcpp_action::GoalResponse::REJECT;
+    }
+
     switch (static_cast<uint8_t>(primitive.type))
     {
       case MotionType::LINEAR_JOINT:
@@ -346,20 +360,68 @@ void MotionPrimitivesForwardController::goal_accepted_callback(
 {
   const auto & primitives = goal_handle->get_goal()->trajectory.motions;
 
-  auto add_motions = [this](const std::vector<MotionPrimitive> & motion_primitives)
+  auto convert_to_command = [this](const MotionPrimitive & primitive) {
+    MotionCommand cmd;
+    cmd.type = static_cast<uint8_t>(primitive.type);
+    
+    // Joint positions
+    size_t ext_size = get_ext_joint_names().size();
+    if (primitive.type == MotionType::LINEAR_JOINT) {
+      for (size_t i = 0; i < 6 && i < primitive.joint_positions.size(); ++i)
+        cmd.robot_joints[i] = primitive.joint_positions[i];
+      for (size_t i = 0; i < ext_size && (6 + i) < primitive.joint_positions.size(); ++i)
+        cmd.ext_joints[i] = primitive.joint_positions[6 + i];
+    } else {
+      for (size_t i = 0; i < ext_size && i < primitive.joint_positions.size(); ++i)
+        cmd.ext_joints[i] = primitive.joint_positions[i];
+    }
+
+    // Poses
+    if (!primitive.poses.empty()) {
+      const auto & goal_pose = primitive.poses[0].pose;
+      cmd.pos_x = goal_pose.position.x;
+      cmd.pos_y = goal_pose.position.y;
+      cmd.pos_z = goal_pose.position.z;
+      cmd.pos_qx = goal_pose.orientation.x;
+      cmd.pos_qy = goal_pose.orientation.y;
+      cmd.pos_qz = goal_pose.orientation.z;
+      cmd.pos_qw = goal_pose.orientation.w;
+      
+      if (primitive.type == MotionType::CIRCULAR_CARTESIAN && primitive.poses.size() == 2) {
+        const auto & via_pose = primitive.poses[1].pose;
+        cmd.pos_via_x = via_pose.position.x;
+        cmd.pos_via_y = via_pose.position.y;
+        cmd.pos_via_z = via_pose.position.z;
+        cmd.pos_via_qx = via_pose.orientation.x;
+        cmd.pos_via_qy = via_pose.orientation.y;
+        cmd.pos_via_qz = via_pose.orientation.z;
+        cmd.pos_via_qw = via_pose.orientation.w;
+      }
+    }
+    
+    cmd.blend_radius = primitive.blend_radius;
+    for (const auto & arg : primitive.additional_arguments) {
+      if (arg.name == "velocity") cmd.velocity = arg.value;
+      else if (arg.name == "acceleration") cmd.acceleration = arg.value;
+      else if (arg.name == "move_time") cmd.move_time = arg.value;
+    }
+    return cmd;
+  };
+
+  auto add_motions = [this, &convert_to_command](const std::vector<MotionPrimitive> & motion_primitives)
   {
     for (const auto & primitive : motion_primitives)
     {
-      if (!moprim_queue_.push(primitive))
+      if (!moprim_queue_.push(convert_to_command(primitive)))
       {
-        RCLCPP_WARN(get_node()->get_logger(), "Failed to push motion primitive to queue.");
+        RCLCPP_WARN(get_node()->get_logger(), "Failed to push motion command to queue.");
       }
     }
   };
 
   if (primitives.size() > 1)
   {
-    MotionPrimitive start_marker;
+    MotionCommand start_marker;
     start_marker.type = static_cast<uint8_t>(MotionHelperType::MOTION_SEQUENCE_START);
     if (!moprim_queue_.push(start_marker))
     {
@@ -369,7 +431,7 @@ void MotionPrimitivesForwardController::goal_accepted_callback(
 
     add_motions(primitives);
 
-    MotionPrimitive end_marker;
+    MotionCommand end_marker;
     end_marker.type = static_cast<uint8_t>(MotionHelperType::MOTION_SEQUENCE_END);
     if (!moprim_queue_.push(end_marker))
     {
@@ -380,7 +442,7 @@ void MotionPrimitivesForwardController::goal_accepted_callback(
   {
     add_motions(primitives);
   }
-
+  
   auto rt_goal = std::make_shared<RealtimeGoalHandle>(goal_handle);
   rt_goal_handle_.set(
     [&](auto & handle)
