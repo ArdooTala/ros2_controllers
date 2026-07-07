@@ -160,11 +160,22 @@ controller_interface::return_type MotionPrimitivesForwardController::update(
 
     case ExecutionState::ERROR:
       was_executing_ = false;
-      if (print_error_once_)
+      if (has_active_goal_)
       {
-        RCLCPP_ERROR(get_node()->get_logger(), "Execution state: ERROR");
-        print_error_once_ = false;
+        rt_goal_handle_.try_get(
+          [&](const std::shared_ptr<RealtimeGoalHandle> & goal_handle)
+          {
+            auto result = std::make_shared<ExecuteMotionAction::Result>();
+            // result->error_code = ExecuteMotionAction::Result::FAILED;
+            result->error_code = -2;
+            result->error_string = "Motion primitive execution failed with hardware error";
+            goal_handle->setAborted(result);
+            has_active_goal_ = false;
+            RCLCPP_INFO(get_node()->get_logger(), "Motion primitives execution aborted.");
+          });
       }
+      static_cast<void>(moprim_queue_.get_latest(current_moprim_));
+      reset_command_interfaces();
       break;
 
     default:
