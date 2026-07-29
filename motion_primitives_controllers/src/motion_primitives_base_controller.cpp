@@ -50,7 +50,7 @@ MotionPrimitivesBaseController::command_interface_configuration() const
 {
   controller_interface::InterfaceConfiguration command_interfaces_config;
   command_interfaces_config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
-  command_interfaces_config.names.reserve(25 + ext_joint_names_.size());
+  command_interfaces_config.names.reserve(25 + ext_joint_names_.size() + 2 * digital_output_groups_);
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/motion_type");
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/q1");
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/q2");
@@ -79,6 +79,13 @@ MotionPrimitivesBaseController::command_interface_configuration() const
   for (const auto & ext_joint : ext_joint_names_)
   {
     command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/" + ext_joint);
+  }
+  for (int g = 0; g < digital_output_groups_; ++g)
+  {
+    command_interfaces_config.names.push_back(
+      tf_prefix_ + "digital_output/group_" + std::to_string(g) + "_mask");
+    command_interfaces_config.names.push_back(
+      tf_prefix_ + "digital_output/group_" + std::to_string(g) + "_value");
   }
   return command_interfaces_config;
 }
@@ -116,6 +123,12 @@ controller_interface::return_type MotionPrimitivesBaseController::update(
   // This method should be implemented in derived classes
   RCLCPP_ERROR(get_node()->get_logger(), "Update method not implemented in derived class");
   return controller_interface::return_type::ERROR;
+}
+
+void MotionPrimitivesBaseController::set_num_digital_outputs(int num)
+{
+  num_digital_outputs_ = num;
+  digital_output_groups_ = (num + 31) / 32;
 }
 
 void MotionPrimitivesBaseController::set_ext_joint_names(const std::vector<std::string> & names)
@@ -186,6 +199,15 @@ bool MotionPrimitivesBaseController::set_command_interfaces()
   (void)command_interfaces_[22].set_value(current_moprim_.velocity);
   (void)command_interfaces_[23].set_value(current_moprim_.acceleration);
   (void)command_interfaces_[24].set_value(current_moprim_.move_time);
+
+  size_t do_start = 25 + ext_joint_names_.size();
+  for (int g = 0; g < digital_output_groups_; ++g)
+  {
+    (void)command_interfaces_[do_start + g * 2].set_value(
+      static_cast<double>(current_moprim_.do_masks[g]));
+    (void)command_interfaces_[do_start + g * 2 + 1].set_value(
+      static_cast<double>(current_moprim_.do_values[g]));
+  }
 
   return true;
 }

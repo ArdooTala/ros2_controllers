@@ -144,6 +144,57 @@ protected:
     controller_->assign_interfaces(std::move(command_ifs), std::move(state_ifs));
   }
 
+  void send_single_motion_sequence_goal_with_do(
+    const std::vector<double> & joint_positions = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6},
+    double velocity = 0.7, double acceleration = 1.0, double move_time = 2.0,
+    double blend_radius = 3.0,
+    const std::vector<std::pair<std::string, double>> & do_args = {})
+  {
+    std::cout << "Send motion sequence goal with DO..." << std::endl;
+
+    if (!action_client_->wait_for_action_server(std::chrono::seconds(5)))
+    {
+      throw std::runtime_error("Action server not available");
+    }
+
+    auto goal_msg = ExecuteMotion::Goal();
+    MotionPrimitive primitive;
+    primitive.type = static_cast<uint8_t>(motion_primitives_controllers::MotionType::LINEAR_JOINT);
+    primitive.joint_positions = joint_positions;
+    primitive.blend_radius = blend_radius;
+
+    size_t num_std_args = 3;
+    primitive.additional_arguments.resize(num_std_args + do_args.size());
+    primitive.additional_arguments[0].name = "velocity";
+    primitive.additional_arguments[0].value = velocity;
+    primitive.additional_arguments[1].name = "acceleration";
+    primitive.additional_arguments[1].value = acceleration;
+    primitive.additional_arguments[2].name = "move_time";
+    primitive.additional_arguments[2].value = move_time;
+    for (size_t i = 0; i < do_args.size(); ++i)
+    {
+      primitive.additional_arguments[num_std_args + i].name = do_args[i].first;
+      primitive.additional_arguments[num_std_args + i].value = do_args[i].second;
+    }
+
+    goal_msg.trajectory.motions.push_back(primitive);
+
+    auto goal_future = action_client_->async_send_goal(goal_msg);
+
+    if (goal_future.wait_for(std::chrono::seconds(5)) != std::future_status::ready)
+    {
+      throw std::runtime_error("Failed to send goal (future timeout)");
+    }
+
+    auto goal_handle = goal_future.get();
+    if (!goal_handle)
+    {
+      throw std::runtime_error("Goal was rejected by the action server");
+    }
+
+    std::cout << "Goal accepted by the action server." << std::endl;
+  }
+
   void send_single_motion_sequence_goal(
     const std::vector<double> & joint_positions = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6},
     double velocity = 0.7, double acceleration = 1.0, double move_time = 2.0,
@@ -193,7 +244,9 @@ protected:
     "q5",          "q6",           "pos_x",      "pos_y",        "pos_z",
     "pos_qx",      "pos_qy",       "pos_qz",     "pos_qw",       "pos_via_x",
     "pos_via_y",   "pos_via_z",    "pos_via_qx", "pos_via_qy",   "pos_via_qz",
-    "pos_via_qw",  "blend_radius", "velocity",   "acceleration", "move_time"};
+    "pos_via_qw",  "blend_radius", "velocity",   "acceleration", "move_time",
+    "digital_output/group_0_mask", "digital_output/group_0_value",
+    "digital_output/group_1_mask", "digital_output/group_1_value"};
 
   std::vector<std::string> state_interface_names_ = {"execution_status", "ready_for_new_primitive"};
 
@@ -201,10 +254,11 @@ protected:
   std::array<double, 2> state_values_ = {
     {static_cast<uint8_t>(motion_primitives_controllers::ExecutionState::IDLE),
      static_cast<uint8_t>(motion_primitives_controllers::ReadyForNewPrimitive::READY)}};
-  std::array<double, 25> command_values_ = {
+  std::array<double, 29> command_values_ = {
     {101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101,
      101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101,
-     101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101}};
+     101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101,
+     101.101, 101.101, 101.101, 101.101}};
 
   std::vector<hardware_interface::StateInterface> state_itfs_;
   std::vector<hardware_interface::CommandInterface> command_itfs_;

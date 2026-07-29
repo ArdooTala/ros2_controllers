@@ -28,6 +28,7 @@ controller_interface::CallbackReturn MotionPrimitivesForwardController::on_init(
       std::make_shared<motion_primitives_forward_controller::ParamListener>(get_node());
     auto params = param_listener_->get_params();
     set_ext_joint_names(params.ext_joints);
+    set_num_digital_outputs(static_cast<int>(params.digital_outputs));
   }
   catch (const std::exception & e)
   {
@@ -289,6 +290,10 @@ rclcpp_action::GoalResponse MotionPrimitivesForwardController::goal_received_cal
   {
     const auto & primitive = primitives[i];
 
+    RCLCPP_INFO(
+      get_node()->get_logger(), "Primitive %zu - Type: %hhu", i,
+      static_cast<uint8_t>(primitive.type));
+
     // Validate joint positions size
     size_t ext_size = get_ext_joint_names().size();
     size_t expected_size = (primitive.type == MotionType::LINEAR_JOINT) ? 6 + ext_size : ext_size;
@@ -334,6 +339,10 @@ rclcpp_action::GoalResponse MotionPrimitivesForwardController::goal_received_cal
             "Primitive %zu invalid: CIRCULAR_CARTESIAN requires exactly two poses.", i);
           return rclcpp_action::GoalResponse::REJECT;
         }
+        break;
+
+      case static_cast<uint8_t>(MotionHelperType::SET_IO):     // TODO: Update the message definitions
+        RCLCPP_INFO(get_node()->get_logger(), "Primitive %zu: SET_IO (OUT)", i);
         break;
 
       default:
@@ -404,6 +413,18 @@ void MotionPrimitivesForwardController::goal_accepted_callback(
       if (arg.name == "velocity") cmd.velocity = arg.value;
       else if (arg.name == "acceleration") cmd.acceleration = arg.value;
       else if (arg.name == "move_time") cmd.move_time = arg.value;
+      else if (arg.name.compare(0, 2, "DO") == 0) {
+        int num = std::stoi(arg.name.substr(2));
+        if (num >= 0 && num < num_digital_outputs_) {
+          size_t g = static_cast<size_t>(num / 32);
+          int b = num % 32;
+          cmd.do_masks[g] |= (1u << b);
+          if (arg.value != 0.0)
+            cmd.do_values[g] |= (1u << b);
+          else
+            cmd.do_values[g] &= ~(1u << b);
+        }
+      }
     }
     return cmd;
   };

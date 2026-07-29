@@ -54,6 +54,8 @@ enum class MotionHelperType : uint8_t
   STOP_MOTION = 66,
   RESET_STOP = 67,
 
+  SET_IO = 70,
+
   MOTION_SEQUENCE_START = 100,
   MOTION_SEQUENCE_END = 101
 };
@@ -102,6 +104,10 @@ struct MotionCommand
   double velocity = std::numeric_limits<double>::quiet_NaN();
   double acceleration = std::numeric_limits<double>::quiet_NaN();
   double move_time = std::numeric_limits<double>::quiet_NaN();
+
+  static constexpr int MAX_DO_GROUPS = 32;
+  std::array<uint32_t, MAX_DO_GROUPS> do_masks = {};
+  std::array<uint32_t, MAX_DO_GROUPS> do_values = {};
 };
 
 class MotionPrimitivesBaseController : public controller_interface::ControllerInterface
@@ -129,10 +135,13 @@ public:
 
   void set_ext_joint_names(const std::vector<std::string> & names);
   const std::vector<std::string> & get_ext_joint_names() const;
+  void set_num_digital_outputs(int num);
 
 protected:
   std::string tf_prefix_;
   std::vector<std::string> ext_joint_names_;
+  int num_digital_outputs_ = 0;
+  int digital_output_groups_ = 0;
 
   using MotionPrimitive = control_msgs::msg::MotionPrimitive;
   realtime_tools::LockFreeSPSCQueue<MotionCommand, 1024> moprim_queue_;

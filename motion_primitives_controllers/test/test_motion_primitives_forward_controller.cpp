@@ -47,8 +47,12 @@ TEST_F(MotionPrimitivesForwardControllerTest, check_exported_interfaces)
   ASSERT_EQ(command_interfaces.names.size(), command_values_.size());
   for (size_t i = 0; i < command_interfaces.names.size(); ++i)
   {
-    EXPECT_EQ(
-      command_interfaces.names[i], interface_namespace_ + "/" + command_interface_names_[i]);
+    std::string expected_name = command_interface_names_[i];
+    if (expected_name.find('/') == std::string::npos)
+    {
+      expected_name = interface_namespace_ + "/" + expected_name;
+    }
+    EXPECT_EQ(command_interfaces.names[i], expected_name);
   }
 
   auto state_interfaces = controller_->state_interface_configuration();
@@ -152,6 +156,52 @@ TEST_F(MotionPrimitivesForwardControllerTest, receive_single_action_goal)
   EXPECT_EQ(command_values_[22], 0.7);  // velocity
   EXPECT_EQ(command_values_[23], 1.0);  // acceleration
   EXPECT_EQ(command_values_[24], 2.0);  // move time
+}
+
+TEST_F(MotionPrimitivesForwardControllerTest, digital_outputs_from_goal)
+{
+  SetUpController();
+
+  ASSERT_TRUE(configure_succeeds(controller_));
+  ASSERT_TRUE(activate_succeeds(controller_));
+
+  ASSERT_EQ(
+    controller_->update(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+    controller_interface::return_type::OK);
+
+  // DO0=1, DO5=0, DO33=1 (in group 1), DO100=0 (out of range, should be ignored)
+  std::vector<std::pair<std::string, double>> do_args = {
+    {"DO0", 1.0}, {"DO5", 0.0}, {"DO33", 1.0}, {"DO100", 0.0}};
+  send_single_motion_sequence_goal_with_do({0.1, 0.2, 0.3, 0.4, 0.5, 0.6},
+    0.7, 1.0, 2.0, 3.0, do_args);
+
+  // Wait for the command value to be set
+  auto start = std::chrono::steady_clock::now();
+  while (std::isnan(command_values_[1]) &&
+         (std::chrono::steady_clock::now() - start) < std::chrono::seconds(5))
+  {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+
+  ASSERT_EQ(
+    controller_->update(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+    controller_interface::return_type::OK);
+
+  // Group 0: DO0=1 (bit 0), DO5=0 (bit 5) — both set mask bits
+  uint32_t expected_mask_0 = (1u << 0) | (1u << 5);  // 33
+  uint32_t expected_value_0 = (1u << 0);               // 1 (DO0=1, DO5=0)
+
+  EXPECT_EQ(static_cast<uint32_t>(command_values_[25]), expected_mask_0);
+  EXPECT_EQ(static_cast<uint32_t>(command_values_[26]), expected_value_0);
+
+  // Group 1: DO33=1 (bit 1 of group 1 = 33-32 = 1)
+  uint32_t expected_mask_1 = (1u << 1);   // 2
+  uint32_t expected_value_1 = (1u << 1);  // 2
+
+  EXPECT_EQ(static_cast<uint32_t>(command_values_[27]), expected_mask_1);
+  EXPECT_EQ(static_cast<uint32_t>(command_values_[28]), expected_value_1);
+
+  // DO100 is out of range (num_digital_outputs_=64), should be ignored
 }
 
 int main(int argc, char ** argv)

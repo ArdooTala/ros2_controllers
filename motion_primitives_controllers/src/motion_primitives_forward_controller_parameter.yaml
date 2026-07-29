@@ -11,3 +11,9 @@ motion_primitives_forward_controller:
     description: "List of external axis names",
     read_only: true,
   }
+  digital_outputs: {
+    type: int,
+    default_value: 0,
+    description: "Number of digital outputs. Rounded up to nearest multiple of 32 for group count.",
+    read_only: true,
+  }
