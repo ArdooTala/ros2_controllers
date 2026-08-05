@@ -54,6 +54,8 @@ enum class MotionHelperType : uint8_t
   STOP_MOTION = 66,
   RESET_STOP = 67,
 
+  CUSTOM_CMD = 80,
+
   MOTION_SEQUENCE_START = 100,
   MOTION_SEQUENCE_END = 101
 };
@@ -102,6 +104,8 @@ struct MotionCommand
   double velocity = std::numeric_limits<double>::quiet_NaN();
   double acceleration = std::numeric_limits<double>::quiet_NaN();
   double move_time = std::numeric_limits<double>::quiet_NaN();
+
+  double custom_cmd_index = std::numeric_limits<double>::quiet_NaN();
 };
 
 class MotionPrimitivesBaseController : public controller_interface::ControllerInterface

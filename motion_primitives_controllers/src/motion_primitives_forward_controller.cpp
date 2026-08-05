@@ -336,6 +336,11 @@ rclcpp_action::GoalResponse MotionPrimitivesForwardController::goal_received_cal
         }
         break;
 
+      case static_cast<uint8_t>(MotionHelperType::CUSTOM_CMD):     // TODO: Update the message definitions
+        RCLCPP_INFO(get_node()->get_logger(), "Primitive %zu: CUSTOM_CMD", i);
+        // TODO: Check if the additional argument exists and is valid.
+        break;
+
       default:
         RCLCPP_ERROR(
           get_node()->get_logger(), "Primitive %zu invalid: unknown motion type %u.", i,
@@ -404,6 +409,7 @@ void MotionPrimitivesForwardController::goal_accepted_callback(
       if (arg.name == "velocity") cmd.velocity = arg.value;
       else if (arg.name == "acceleration") cmd.acceleration = arg.value;
       else if (arg.name == "move_time") cmd.move_time = arg.value;
+      else if (arg.name == "custom_cmd") cmd.custom_cmd_index = arg.value;
     }
     return cmd;
   };
