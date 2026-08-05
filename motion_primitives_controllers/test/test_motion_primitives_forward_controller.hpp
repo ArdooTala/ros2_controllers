@@ -43,7 +43,9 @@
 #include "rclcpp_lifecycle/state.hpp"
 
 #include "control_msgs/action/execute_motion_primitive_sequence.hpp"
+#include "control_msgs/msg/motion_argument.hpp"
 #include "control_msgs/msg/motion_primitive.hpp"
+#include "geometry_msgs/msg/pose_stamped.hpp"
 
 using controller_interface::activate_succeeds;
 using controller_interface::configure_succeeds;
@@ -60,6 +62,9 @@ class TestableMotionPrimitivesForwardController
   FRIEND_TEST(MotionPrimitivesForwardControllerTest, activate_success);
   FRIEND_TEST(MotionPrimitivesForwardControllerTest, reactivate_success);
   FRIEND_TEST(MotionPrimitivesForwardControllerTest, receive_single_action_goal);
+  FRIEND_TEST(MotionPrimitivesForwardControllerTest, receive_cartesian_goal_with_base_tool);
+  FRIEND_TEST(MotionPrimitivesForwardControllerTest, reject_cartesian_goal_without_base);
+  FRIEND_TEST(MotionPrimitivesForwardControllerTest, reject_cartesian_goal_without_tool);
 
 public:
   controller_interface::CallbackReturn on_configure(
@@ -188,12 +193,62 @@ protected:
     std::cout << "Goal accepted by the action server." << std::endl;
   }
 
+  rclcpp_action::ClientGoalHandle<ExecuteMotion>::SharedPtr send_cartesian_motion_sequence_goal(
+    bool include_base = true, bool include_tool = true, double base = 1.0, double tool = 2.0)
+  {
+    std::cout << "Send cartesian motion sequence goal..." << std::endl;
+
+    if (!action_client_->wait_for_action_server(std::chrono::seconds(5)))
+    {
+      throw std::runtime_error("Action server not available");
+    }
+
+    auto goal_msg = ExecuteMotion::Goal();
+    MotionPrimitive primitive;
+    primitive.type = static_cast<uint8_t>(
+      motion_primitives_controllers::MotionType::LINEAR_CARTESIAN);
+
+    geometry_msgs::msg::PoseStamped pose;
+    pose.pose.position.x = 0.1;
+    pose.pose.position.y = 0.2;
+    pose.pose.position.z = 0.3;
+    pose.pose.orientation.w = 1.0;
+    primitive.poses.push_back(pose);
+
+    if (include_base)
+    {
+      control_msgs::msg::MotionArgument base_arg;
+      base_arg.name = "base";
+      base_arg.value = base;
+      primitive.additional_arguments.push_back(base_arg);
+    }
+    if (include_tool)
+    {
+      control_msgs::msg::MotionArgument tool_arg;
+      tool_arg.name = "tool";
+      tool_arg.value = tool;
+      primitive.additional_arguments.push_back(tool_arg);
+    }
+
+    goal_msg.trajectory.motions.push_back(primitive);
+
+    auto goal_future = action_client_->async_send_goal(goal_msg);
+
+    if (goal_future.wait_for(std::chrono::seconds(5)) != std::future_status::ready)
+    {
+      throw std::runtime_error("Failed to send goal (future timeout)");
+    }
+
+    return goal_future.get();  // nullptr if rejected
+  }
+
   std::vector<std::string> command_interface_names_ = {
-    "motion_type", "q1",           "q2",         "q3",           "q4",
-    "q5",          "q6",           "pos_x",      "pos_y",        "pos_z",
-    "pos_qx",      "pos_qy",       "pos_qz",     "pos_qw",       "pos_via_x",
-    "pos_via_y",   "pos_via_z",    "pos_via_qx", "pos_via_qy",   "pos_via_qz",
-    "pos_via_qw",  "blend_radius", "velocity",   "acceleration", "move_time"};
+    "motion_type",     "q1",          "q2",           "q3",           "q4",
+    "q5",              "q6",          "pos_x",        "pos_y",        "pos_z",
+    "pos_qx",          "pos_qy",      "pos_qz",       "pos_qw",       "pos_via_x",
+    "pos_via_y",       "pos_via_z",   "pos_via_qx",   "pos_via_qy",   "pos_via_qz",
+    "pos_via_qw",      "blend_radius", "velocity",     "acceleration", "move_time",
+    "custom_cmd_index", "base_index",  "tool_index"};
 
   std::vector<std::string> state_interface_names_ = {"execution_status", "ready_for_new_primitive"};
 
@@ -201,10 +256,11 @@ protected:
   std::array<double, 2> state_values_ = {
     {static_cast<uint8_t>(motion_primitives_controllers::ExecutionState::IDLE),
      static_cast<uint8_t>(motion_primitives_controllers::ReadyForNewPrimitive::READY)}};
-  std::array<double, 25> command_values_ = {
+  std::array<double, 28> command_values_ = {
     {101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101,
      101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101,
-     101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101}};
+     101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101, 101.101,
+     101.101}};
 
   std::vector<hardware_interface::StateInterface> state_itfs_;
   std::vector<hardware_interface::CommandInterface> command_itfs_;

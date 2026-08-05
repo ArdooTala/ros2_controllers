@@ -13,6 +13,10 @@ These interfaces are used to send motion primitive data to the hardware interfac
 - `velocity`: Desired motion velocity
 - `acceleration`: Desired motion acceleration
 - `move_time`: Optional duration for time-based execution (For LINEAR_JOINT and LINEAR_CARTESIAN. If move_time > 0, velocity and acceleration are ignored)
+- `base_index`: Index of the kinematic base (frame) used for cartesian motion
+- `tool_index`: Index of the tool (TCP frame) used for cartesian motion
+
+Cartesian motion primitives (`LINEAR_CARTESIAN`, `CIRCULAR_CARTESIAN`) must specify the `base` and `tool` indices via the `additional_arguments` field of the `MotionPrimitive` message, e.g. `additional_arguments = [{name: "base", value: 1}, {name: "tool", value: 2}]`. Goals violating this requirement are rejected.
 
 ### State Interfaces
 These interfaces are used to communicate the internal status of the hardware interface back to the `motion_primitives_forward_controller`.

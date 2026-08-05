@@ -289,6 +289,17 @@ rclcpp_action::GoalResponse MotionPrimitivesForwardController::goal_received_cal
   {
     const auto & primitive = primitives[i];
 
+    auto has_additional_arg = [&primitive](const std::string & name) {
+      for (const auto & arg : primitive.additional_arguments)
+      {
+        if (arg.name == name)
+        {
+          return true;
+        }
+      }
+      return false;
+    };
+
     // Validate joint positions size
     size_t ext_size = get_ext_joint_names().size();
     size_t expected_size = (primitive.type == MotionType::LINEAR_JOINT) ? 6 + ext_size : ext_size;
@@ -323,6 +334,15 @@ rclcpp_action::GoalResponse MotionPrimitivesForwardController::goal_received_cal
             "Primitive %zu invalid: LINEAR_CARTESIAN requires at least one pose.", i);
           return rclcpp_action::GoalResponse::REJECT;
         }
+        if (!has_additional_arg("base") || !has_additional_arg("tool"))
+        {
+          RCLCPP_ERROR(
+            get_node()->get_logger(),
+            "Primitive %zu invalid: LINEAR_CARTESIAN requires 'base' and 'tool' additional "
+            "arguments.",
+            i);
+          return rclcpp_action::GoalResponse::REJECT;
+        }
         break;
 
       case MotionType::CIRCULAR_CARTESIAN:
@@ -334,11 +354,26 @@ rclcpp_action::GoalResponse MotionPrimitivesForwardController::goal_received_cal
             "Primitive %zu invalid: CIRCULAR_CARTESIAN requires exactly two poses.", i);
           return rclcpp_action::GoalResponse::REJECT;
         }
+        if (!has_additional_arg("base") || !has_additional_arg("tool"))
+        {
+          RCLCPP_ERROR(
+            get_node()->get_logger(),
+            "Primitive %zu invalid: CIRCULAR_CARTESIAN requires 'base' and 'tool' additional "
+            "arguments.",
+            i);
+          return rclcpp_action::GoalResponse::REJECT;
+        }
         break;
 
       case static_cast<uint8_t>(MotionHelperType::CUSTOM_CMD):     // TODO: Update the message definitions
         RCLCPP_INFO(get_node()->get_logger(), "Primitive %zu: CUSTOM_CMD", i);
-        // TODO: Check if the additional argument exists and is valid.
+        if (!has_additional_arg("custom_cmd"))
+        {
+          RCLCPP_ERROR(
+            get_node()->get_logger(),
+            "Primitive %zu invalid: CUSTOM_CMD requires 'custom_cmd' additional argument.", i);
+          return rclcpp_action::GoalResponse::REJECT;
+        }
         break;
 
       default:
@@ -410,6 +445,8 @@ void MotionPrimitivesForwardController::goal_accepted_callback(
       else if (arg.name == "acceleration") cmd.acceleration = arg.value;
       else if (arg.name == "move_time") cmd.move_time = arg.value;
       else if (arg.name == "custom_cmd") cmd.custom_cmd_index = arg.value;
+      else if (arg.name == "base") cmd.base_index = arg.value;
+      else if (arg.name == "tool") cmd.tool_index = arg.value;
     }
     return cmd;
   };

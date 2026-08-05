@@ -154,6 +154,68 @@ TEST_F(MotionPrimitivesForwardControllerTest, receive_single_action_goal)
   EXPECT_EQ(command_values_[24], 2.0);  // move time
 }
 
+TEST_F(MotionPrimitivesForwardControllerTest, receive_cartesian_goal_with_base_tool)
+{
+  SetUpController();
+
+  ASSERT_TRUE(configure_succeeds(controller_));
+  ASSERT_TRUE(activate_succeeds(controller_));
+
+  ASSERT_EQ(
+    controller_->update(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+    controller_interface::return_type::OK);
+
+  auto goal_handle = send_cartesian_motion_sequence_goal(true, true, 1.0, 2.0);
+  ASSERT_TRUE(goal_handle) << "Goal was rejected by the action server";
+
+  // Wait for the command value to be set
+  auto start = std::chrono::steady_clock::now();
+  while (std::isnan(command_values_[26]) &&
+         (std::chrono::steady_clock::now() - start) < std::chrono::seconds(5))
+  {
+    ASSERT_EQ(
+      controller_->update(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+      controller_interface::return_type::OK);
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+
+  EXPECT_EQ(
+    command_values_[0],
+    static_cast<uint8_t>(motion_primitives_controllers::MotionType::LINEAR_CARTESIAN));
+  EXPECT_EQ(command_values_[26], 1.0);  // base index
+  EXPECT_EQ(command_values_[27], 2.0);  // tool index
+}
+
+TEST_F(MotionPrimitivesForwardControllerTest, reject_cartesian_goal_without_base)
+{
+  SetUpController();
+
+  ASSERT_TRUE(configure_succeeds(controller_));
+  ASSERT_TRUE(activate_succeeds(controller_));
+
+  ASSERT_EQ(
+    controller_->update(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+    controller_interface::return_type::OK);
+
+  auto goal_handle = send_cartesian_motion_sequence_goal(false, true);
+  EXPECT_FALSE(goal_handle) << "Goal without 'base' should be rejected";
+}
+
+TEST_F(MotionPrimitivesForwardControllerTest, reject_cartesian_goal_without_tool)
+{
+  SetUpController();
+
+  ASSERT_TRUE(configure_succeeds(controller_));
+  ASSERT_TRUE(activate_succeeds(controller_));
+
+  ASSERT_EQ(
+    controller_->update(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+    controller_interface::return_type::OK);
+
+  auto goal_handle = send_cartesian_motion_sequence_goal(true, false);
+  EXPECT_FALSE(goal_handle) << "Goal without 'tool' should be rejected";
+}
+
 int main(int argc, char ** argv)
 {
   ::testing::InitGoogleTest(&argc, argv);

@@ -50,7 +50,7 @@ MotionPrimitivesBaseController::command_interface_configuration() const
 {
   controller_interface::InterfaceConfiguration command_interfaces_config;
   command_interfaces_config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
-  command_interfaces_config.names.reserve(26 + ext_joint_names_.size());
+  command_interfaces_config.names.reserve(28 + ext_joint_names_.size());
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/motion_type");
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/q1");
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/q2");
@@ -77,6 +77,8 @@ MotionPrimitivesBaseController::command_interface_configuration() const
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/acceleration");
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/move_time");
   command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/custom_cmd_index");
+  command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/base_index");
+  command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/tool_index");
   for (const auto & ext_joint : ext_joint_names_)
   {
     command_interfaces_config.names.push_back(tf_prefix_ + "motion_primitive/" + ext_joint);
@@ -163,7 +165,7 @@ bool MotionPrimitivesBaseController::set_command_interfaces()
   // Process external joint positions
   for (size_t i = 0; i < ext_joint_names_.size(); ++i)
   {
-    (void)command_interfaces_[26 + i].set_value(current_moprim_.ext_joints[i]);
+    (void)command_interfaces_[28 + i].set_value(current_moprim_.ext_joints[i]);
   }
 
   // Process Cartesian poses
@@ -188,6 +190,9 @@ bool MotionPrimitivesBaseController::set_command_interfaces()
   (void)command_interfaces_[23].set_value(current_moprim_.acceleration);
   (void)command_interfaces_[24].set_value(current_moprim_.move_time);
   (void)command_interfaces_[25].set_value(current_moprim_.custom_cmd_index);
+
+  (void)command_interfaces_[26].set_value(current_moprim_.base_index);
+  (void)command_interfaces_[27].set_value(current_moprim_.tool_index);
 
   return true;
 }

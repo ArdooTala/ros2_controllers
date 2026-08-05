@@ -106,6 +106,9 @@ struct MotionCommand
   double move_time = std::numeric_limits<double>::quiet_NaN();
 
   double custom_cmd_index = std::numeric_limits<double>::quiet_NaN();
+
+  double base_index = std::numeric_limits<double>::quiet_NaN();
+  double tool_index = std::numeric_limits<double>::quiet_NaN();
 };
 
 class MotionPrimitivesBaseController : public controller_interface::ControllerInterface
