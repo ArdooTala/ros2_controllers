@@ -56,6 +56,8 @@ enum class MotionHelperType : uint8_t
 
   CUSTOM_CMD = 80,
 
+  CARTESIAN_PTP = 1,
+
   MOTION_SEQUENCE_START = 100,
   MOTION_SEQUENCE_END = 101
 };

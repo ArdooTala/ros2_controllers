@@ -314,6 +314,25 @@ rclcpp_action::GoalResponse MotionPrimitivesForwardController::goal_received_cal
 
     switch (static_cast<uint8_t>(primitive.type))
     {
+      case static_cast<uint8_t>(MotionHelperType::CARTESIAN_PTP):     // TODO: Update the message definitions
+        RCLCPP_INFO(get_node()->get_logger(), "Primitive %zu: CARTESIAN_PTP (PTP)", i);
+        if (primitive.poses.empty())
+        {
+          RCLCPP_ERROR(
+            get_node()->get_logger(),
+            "Primitive %zu invalid: CARTESIAN_PTP requires a pose.", i);
+          return rclcpp_action::GoalResponse::REJECT;
+        }
+        if (!has_additional_arg("base") || !has_additional_arg("tool"))
+        {
+          RCLCPP_ERROR(
+            get_node()->get_logger(),
+            "Primitive %zu invalid: CARTESIAN_PTP requires 'base' and 'tool' additional "
+            "arguments.",
+            i);
+          return rclcpp_action::GoalResponse::REJECT;
+        }
+        break;
       case MotionType::LINEAR_JOINT:
         RCLCPP_INFO(get_node()->get_logger(), "Primitive %zu: LINEAR_JOINT (PTP)", i);
         if (primitive.joint_positions.empty())
